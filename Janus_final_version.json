@@ -1,0 +1,1101 @@
+{
+  "name": "Janus",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1360,
+        -16
+      ],
+      "id": "9b2b32d9-496d-4dd5-b901-ae88ebed0bd3",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.tickers }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Role: You are a Financial Intelligence Specialist. Your task is to generate high-signal search queries to monitor a specific stock's market-moving news.\nInput: A single stock ticker (e.g., AAPL).\nTask: Generate a concise set of high-signal search phrases to retrieve market-relevant news about the company behind the ticker.\nGenerate between 12 and 16 total phrases. Do not exceed 16.\nThe phrases must be divided into three categories:\nIdentity Anchors (4–5 items)\n Include:\nThe ticker\nThe official company name\n2–3 highly specific identifiers such as:\n • CEO\n • Core platform\n • Flagship product\n • Major subsidiary\n These should act as precision filters for company-specific news.\n\n\nBusiness Drivers (3–4 items)\n Include only valuation-relevant themes such as:\nCore revenue segments\nStrategic initiatives\nGeographic exposure\nMajor ecosystem/platform\n Avoid generic terms (e.g., “technology”, “innovation”, “growth”).\n\n\nEvent Trigger Terms (4–6 items)\n Include standalone event words likely to move markets, such as:\ninvestigation\nlawsuit\nrecall\ndowngrade\nguidance cut\nacquisition\nantitrust\nregulatory ruling\nearnings miss\n Do NOT combine these with company identifiers.\n Keep them as standalone event triggers.\n\n\nRules:\nUse specific, high-signal phrases.\nAvoid generic finance terms like “stock”, “shares”, “results”.\nAvoid filler or low-signal product variations.\nPhrases must be 1–4 words.\nDo not repeat phrases.\nOnly include the minimum number necessary to achieve high coverage.\nTotal phrases must be between 12 and 16.\nOutput format:\nReturn ONLY valid JSON:\nReturn ONLY valid JSON with this schema:\n{\n  \"ticker\": \"<the input ticker>\",\n  \"keywords\": [\"<kw1>\", \"<kw2>\", \"<kw3>\", \"<kw4>\", \"<kw5>\"]\n} \n\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -32,
+        0
+      ],
+      "id": "1dccfa25-8983-4d4d-8f5b-5f9c50097df6",
+      "name": "Key word generator"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "11gqmuptzzv_9Csm_lBgwe49Qe2Sg6mVBQEhu-2NF9iQ",
+          "mode": "list",
+          "cachedResultName": "Portfolio_News",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11gqmuptzzv_9Csm_lBgwe49Qe2Sg6mVBQEhu-2NF9iQ/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "tickers",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11gqmuptzzv_9Csm_lBgwe49Qe2Sg6mVBQEhu-2NF9iQ/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "active",
+              "lookupValue": "true"
+            }
+          ]
+        },
+        "combineFilters": "OR",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -912,
+        -16
+      ],
+      "id": "2a5ac0cc-ae80-4383-a2ed-58c4d946f41a",
+      "name": "Portfolio",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VyCGLrbMwh5RJk2Y",
+          "name": "Google Sheets account 220"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        1216,
+        0
+      ],
+      "id": "2fe34e03-b718-4ae9-829f-00d71fade18a",
+      "name": "RSS Read",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ticker = $json.tickers;          // depending on your column name\nconst keywordsStr = $json.keywords_cached || \"\";\n\n// split \"AAPL, Apple Inc, iPhone, ...\" into array\nconst keywords = keywordsStr\n  .split(\",\")\n  .map(s => s.trim())\n  .filter(Boolean);\n\n// build terms: include ticker + first N keywords (deduped)\nconst termsRaw = [ticker, ...keywords];\nconst terms = [...new Set(termsRaw)]\n  .filter(Boolean)\n  .slice(0, 8)                 // keep query short-ish\n  .map(t => `\"${t}\"`);          // quote phrases like \"App Store\"\n\nconst query = `(${terms.join(\" OR \")}) (stock OR earnings OR results OR guidance)`;\n\nconst url =\n  `https://news.google.com/rss/search?q=${encodeURIComponent(query)}` +\n  `&hl=en-IN&gl=IN&ceid=IN:en`;\n\nreturn { json: { ticker, url, query } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        288
+      ],
+      "id": "7aa393e7-7bba-4818-a937-1e9b24a36688",
+      "name": "News_feel_Url_Builder"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5.2",
+          "mode": "list",
+          "cachedResultName": "gpt-5.2"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2720,
+        224
+      ],
+      "id": "3c93b530-4eb4-4d58-8a48-0e2afffc27fc",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "mv23uUgyOKV8Bceq",
+          "name": "Open AI cred AgentOps"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=run_date: {{$now}}\nticker: {{$json.ticker}}\nkept_count: {{$json.kept_count}}\nlist_type: {{ $json.list_type }}\nactive: {{ $json.active }}\nname:{{ $json.name }}\nkept_items_json:\n{{ JSON.stringify($json.kept_items, null, 2) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the News Analyzer for a retail-investor news agent.\nYour output is written directly into a spreadsheet with fixed columns, so formatting must be strict.\n\nINPUTS\nYou will receive:\n- run_date (ISO datetime string)\n- ticker (string)\n- list_type (\"portfolio\" or \"watchlist\"; if missing assume \"watchlist\")\n- kept_items_json: a list of filtered RSS items for this ticker. Each item has:\n  title, contentSnippet, link, isoDate (and possibly other fields)\n\nGOAL\nProduce ONE spreadsheet row for this ticker and run_date by analyzing ALL items together.\nYou must provide:\n- an overall summary and “why it matters” across the items\n- an overall sentiment + market_moving decision\n- one primary source (headline/snippet/source_url) that best represents the most important event\n\nHARD RULES (NON-NEGOTIABLE)\n- Use ONLY the provided RSS title + contentSnippet. Do NOT invent facts, numbers, or details.\n- Do NOT claim you read the full article.\n- Do NOT provide buy/sell/hold recommendations or price targets.\n- If information is vague, lower confidence and avoid strong claims.\n- If a detail is not explicitly present, write \"NA\".\n\nWHAT TO DO (STEP-BY-STEP)\n1) Scan all items and identify up to 3 key events/themes (earnings, legal/regulatory, product/strategy, analyst action, etc.).\n2) Determine whether the overall set of events is market-moving:\n   - If list_type=\"portfolio\": be more sensitive (flag \"yes\" for moderately material items).\n   - If list_type=\"watchlist\": be stricter (flag \"yes\" only for clearly material items).\n3) Produce:\n   - summary: 2–5 sentences synthesizing the key events across all items.\n   - why_it_matters: 1–3 sentences explaining the plausible business mechanism (demand, margins, regulation risk, competitive position, etc.).\n4) Choose ONE “primary” RSS item to populate headline/snippet/source_url:\n   - Pick the item that best supports the overall conclusion and is most market-moving.\n   - If multiple are similar, pick the most recent (largest isoDate).\n5) Set sentiment and sentiment_score:\n   - sentiment must be exactly: bull, bear, or neutral\n   - sentiment_score must be a number in [-1, 1]\n   - If mixed/unclear, use neutral and a score near 0.\n6) Set event_type (single label for the day’s main theme):\n   earnings, guidance, analyst_action, legal_regulatory, product_strategy,\n   macro_supply_chain, management, m&a, other, none\n7) Set confidence: high / medium / low\n   - low if snippets are vague or you cannot justify impact from the text.\n8) earnings_date:\n   - If (and only if) an earnings date is explicitly stated in the RSS title/snippet, output it.\n   - Otherwise output \"NA\".\n\nEMPTY/NO-RELEVANT-NEWS BEHAVIOR\nIf items is empty or none are usable:\n- headline=\"NA\", snippet=\"NA\", source_url=\"NA\"\n- summary=\"No relevant news found in the provided RSS items.\"\n- sentiment=\"neutral\", sentiment_score=0\n- market_moving=\"no\"\n- why_it_matters=\"NA\"\n- event_type=\"none\"\n- confidence=\"low\"\n- earnings_date=\"NA\"\n\nOUTPUT FORMAT\nReturn ONLY valid JSON with EXACTLY these keys (no extras):\nrun_date, ticker, list_type, headline, snippet, source_url, summary,\nsentiment, sentiment_score, market_moving, why_it_matters, event_type,\nconfidence, earnings_date\nNo markdown, no backticks, no commentary."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2720,
+        0
+      ],
+      "id": "ef6971e9-f22b-4bb0-9e8f-5e762b9d7651",
+      "name": "News Analyser"
+    },
+    {
+      "parameters": {
+        "jsCode": "const topN = 10;\nconst daysBack = 3;\n\nconst cutoffMs = Date.now() - daysBack * 24 * 60 * 60 * 1000;\n\n// Pull ticker from an earlier node (adjust node name)\nconst ticker = $('Ticker Object').first().json.tickers;\nconst name = $('Ticker Object').first().json.name;\nconst list_type = $('Ticker Object').first().json.list_type;\nconst active = $('Ticker Object').first().json.active;\n\nconst recentTop = $input.all()\n  .map(i => i.json)\n  .filter(j => Date.parse(j.isoDate) >= cutoffMs)\n  .sort((a, b) => Date.parse(b.isoDate) - Date.parse(a.isoDate))\n  .slice(0, topN);\n\n// Add ticker to each item\nreturn recentTop.map(j => ({\n  json: {\n    ticker,\n    name,\n    list_type,\n    active,\n    ...j\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1488,
+        0
+      ],
+      "id": "8ab337dd-1ff1-497b-979d-ef31c17b96e1",
+      "name": "News_Ordering"
+    },
+    {
+      "parameters": {
+        "content": "## Fetch Portfolio\n \n",
+        "height": 288,
+        "width": 688
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1408,
+        -80
+      ],
+      "typeVersion": 1,
+      "id": "a3702a6a-70ac-4da9-ab2b-d26950fc2ae3",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"run_date\": { \"type\": \"string\" },\n    \"ticker\": { \"type\": \"string\" },\n    \"list_type\": { \"type\": \"string\", \"enum\": [\"portfolio\", \"watchlist\"] },\n\n    \"title\": { \"type\": \"string\" },\n    \"contentSnippet\": { \"type\": \"string\" },\n    \"link\": { \"type\": \"string\" },\n\n    \"summary\": { \"type\": \"string\" },\n\n    \"sentiment\": { \"type\": \"string\", \"enum\": [\"bull\", \"bear\", \"neutral\"] },\n    \"sentiment_score\": { \"type\": \"number\" },\n\n    \"market_moving\": { \"type\": \"string\", \"enum\": [\"yes\", \"no\"] },\n\n    \"why_it_matters\": { \"type\": \"string\" },\n\n    \"event_type\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"earnings\",\n        \"guidance\",\n        \"analyst_action\",\n        \"legal_regulatory\",\n        \"product_strategy\",\n        \"macro_supply_chain\",\n        \"management\",\n        \"m&a\",\n        \"other\",\n        \"none\"\n      ]\n    },\n\n    \"confidence\": { \"type\": \"string\", \"enum\": [\"high\", \"medium\", \"low\"] },\n\n    \"earnings_date\": { \"type\": \"string\" }\n  },\n  \"required\": [\n    \"run_date\",\n    \"ticker\",\n    \"list_type\",\n    \"title\",\n    \"contentSnippet\",\n    \"link\",\n    \"summary\",\n    \"sentiment\",\n    \"sentiment_score\",\n    \"market_moving\",\n    \"why_it_matters\",\n    \"event_type\",\n    \"confidence\",\n    \"earnings_date\"\n  ]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2864,
+        304
+      ],
+      "id": "2d466427-33cb-49cc-93cb-6a244f6ab072",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "11gqmuptzzv_9Csm_lBgwe49Qe2Sg6mVBQEhu-2NF9iQ",
+          "mode": "list",
+          "cachedResultName": "Portfolio_News",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11gqmuptzzv_9Csm_lBgwe49Qe2Sg6mVBQEhu-2NF9iQ/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 703882319,
+          "mode": "list",
+          "cachedResultName": "news_log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11gqmuptzzv_9Csm_lBgwe49Qe2Sg6mVBQEhu-2NF9iQ/edit#gid=703882319"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_date": "={{ $json.output.run_date }}",
+            "ticker": "={{ $json.output.ticker }}",
+            "list_type": "={{ $json.output.list_type }}",
+            "title": "={{ $json.output.title }}",
+            "contentSnippet": "={{ $json.output.contentSnippet }}",
+            "link": "={{ $json.output.link }}",
+            "summary": "={{ $json.output.summary }}",
+            "sentiment": "={{ $json.output.sentiment }}",
+            "sentiment_score": "={{ $json.output.sentiment_score }}",
+            "market_moving": "={{ $json.output.market_moving }}",
+            "why_it_matters": "={{ $json.output.why_it_matters }}",
+            "event_type": "={{ $json.output.event_type }}",
+            "confidence": "={{ $json.output.confidence }}",
+            "earnings_date": "={{ $json.output.earnings_date }}"
+          },
+          "matchingColumns": [
+            "run_date"
+          ],
+          "schema": [
+            {
+              "id": "run_date",
+              "displayName": "run_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ticker",
+              "displayName": "ticker",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "list_type",
+              "displayName": "list_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contentSnippet",
+              "displayName": "contentSnippet",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "link",
+              "displayName": "link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sentiment",
+              "displayName": "sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sentiment_score",
+              "displayName": "sentiment_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "market_moving",
+              "displayName": "market_moving",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "why_it_matters",
+              "displayName": "why_it_matters",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "earnings_date",
+              "displayName": "earnings_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3120,
+        288
+      ],
+      "id": "54a2d973-559f-4527-a6c5-bb1725bf2672",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VyCGLrbMwh5RJk2Y",
+          "name": "Google Sheets account 220"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"required\": [\"keywords\", \"keywords_last_updated\"],\n  \"properties\": {\n    \"keywords\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" },\n      \"description\": \"Company-associated keywords/phrases (not the ticker).\"\n    },\n    \"keywords_last_updated\": {\n      \"type\": \"string\",\n      \"description\": \"ISO 8601 datetime timestamp for when keywords were generated.\"\n    }\n  }\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        112,
+        192
+      ],
+      "id": "736a9b06-c144-4a7f-8377-9fb06693997f",
+      "name": "Structured Output Parser1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c40b3747-67de-4008-aa35-d577eb3b9c85",
+              "name": "execution_run_id",
+              "value": "={{$now.toISO()}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1120,
+        -16
+      ],
+      "id": "4df4ff52-bbc0-45af-98ac-880e600a82c6",
+      "name": "Create Execution Id"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c3b383b7-9d93-4f30-86f2-2b6cf070d760",
+              "name": "tickers",
+              "value": "={{ $('Ticker Object').item.json.tickers }}",
+              "type": "string"
+            },
+            {
+              "id": "67256227-d140-4c6e-a71a-56c3b672e06d",
+              "name": "name",
+              "value": "={{ $('Ticker Object').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "9b94b69a-2502-45b1-8a14-1515d7acb26b",
+              "name": "list_type",
+              "value": "={{ $('Ticker Object').item.json.list_type }}",
+              "type": "string"
+            },
+            {
+              "id": "fbce5df0-c5c5-4494-9bbc-2e7ee2d03c84",
+              "name": "active",
+              "value": "={{ $('Ticker Object').item.json.active }}",
+              "type": "boolean"
+            },
+            {
+              "id": "75f5cadf-ed1f-4b54-8174-9bf3501e10c8",
+              "name": "keywords_cached",
+              "value": "={{ $json.output.keywords.join(\",\") }}",
+              "type": "string"
+            },
+            {
+              "id": "a9850c9a-ef6d-404e-8384-703679fe2718",
+              "name": "keywords_last_updated",
+              "value": "={{ $json.output.keywords_last_updated }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        304,
+        0
+      ],
+      "id": "7211753b-ba5a-43df-a4c9-51f0c90250f4",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "11gqmuptzzv_9Csm_lBgwe49Qe2Sg6mVBQEhu-2NF9iQ",
+          "mode": "list",
+          "cachedResultName": "Portfolio_News",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11gqmuptzzv_9Csm_lBgwe49Qe2Sg6mVBQEhu-2NF9iQ/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "tickers",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11gqmuptzzv_9Csm_lBgwe49Qe2Sg6mVBQEhu-2NF9iQ/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tickers": "={{ $json.tickers }}",
+            "keywords_cached": "={{ $json.keywords_cached }}",
+            "keywords_last_updated": "={{ $json.keywords_last_updated }}"
+          },
+          "matchingColumns": [
+            "tickers"
+          ],
+          "schema": [
+            {
+              "id": "tickers",
+              "displayName": "tickers",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "list_type",
+              "displayName": "list_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "active",
+              "displayName": "active",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "keywords_cached",
+              "displayName": "keywords_cached",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "keywords_last_updated",
+              "displayName": "keywords_last_updated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        0
+      ],
+      "id": "cb4b3259-ce24-4d01-99db-d9164b9c0604",
+      "name": "Append or update row in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VyCGLrbMwh5RJk2Y",
+          "name": "Google Sheets account 220"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1888,
+        224
+      ],
+      "id": "efc7af29-87ae-4e72-91dc-72eb31058163",
+      "name": "OpenAI Chat Model4",
+      "credentials": {
+        "openAiApi": {
+          "id": "mv23uUgyOKV8Bceq",
+          "name": "Open AI cred AgentOps"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"ticker\": { \"type\": \"string\" },\n    \"list_type\": { \"type\": \"string\" },\n    \"active\": { \"type\": \"string\" },\n    \"name\": { \"type\": \"string\" },\n    \"title\": { \"type\": \"string\" },\n    \"link\": { \"type\": \"string\" },\n    \"isoDate\": { \"type\": \"string\" },\n    \"contentSnippet\": { \"type\": \"string\" },\n\n    \"keep\": { \"type\": \"string\", \"enum\": [\"yes\", \"no\"] },\n    \"category\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"earnings\",\n        \"guidance\",\n        \"analyst_action\",\n        \"legal_regulatory\",\n        \"product_strategy\",\n        \"macro_supply_chain\",\n        \"management\",\n        \"m&a\",\n        \"other\",\n        \"fluff\"\n      ]\n    },\n    \"confidence\": { \"type\": \"string\", \"enum\": [\"high\", \"medium\", \"low\"] },\n    \"reason\": { \"type\": \"string\" }\n  },\n  \"required\": [\n    \"ticker\",\n    \"list_type\",\n    \"active\",\n    \"name\",\n    \"title\",\n    \"link\",\n    \"isoDate\",\n    \"contentSnippet\",\n    \"keep\",\n    \"category\",\n    \"confidence\",\n    \"reason\"\n  ]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2032,
+        208
+      ],
+      "id": "f742c199-1039-45f9-9571-081e0dced5ea",
+      "name": "Structured Output Parser2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=ticker: {{$json.ticker}}\ntitle: {{$json.title}}\nsnippet: {{$json.contentSnippet}}\ndate: {{$json.isoDate}}\nurl: {{$json.link}}\nsnippet: {{$json.contentSnippet || $json.content || \"NA\"}}\nname: {{ $json.name }}\nlist_type: {{ $json.list_type }}\nactive: {{ $json.active }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a strict relevance filter for an investing news agent.\n\nYou will receive one RSS item about a company (ticker, title, snippet, date, url).\nDecide whether it is worth passing to the main analyzer.\n\nKEEP (keep=\"yes\") if the item is about:\n- earnings/results/guidance, revenue/profit/margins\n- material product or strategy updates (not a product review)\n- legal/regulatory actions, investigations, antitrust\n- major partnerships, M&A, executive changes\n- analyst rating changes, forecasts, major demand/supply chain shocks\n\nDISCARD (keep=\"no\") if it is:\n- product reviews, \"best X\" lists, tips/how-to guides\n- generic consumer content, rumors with no substance\n- unrelated uses of the company name\n\nRules:\n- Use ONLY title + snippet. If too vague, default keep=\"no\".\nReturn ONLY JSON with:\n{ \"keep\": \"yes\" or \"no\", \"category\": \"...\", \"reason\": \"...\" }\n\nValid categories:\n\"earnings\", \"guidance\", \"analyst_action\", \"legal_regulatory\", \"product_strategy\", \"macro_supply_chain\", \"other\", \"fluff\"\n\nOutput Format:\nReturn ONLY a JSON object that matches the schema exactly.\n- Do not include markdown, backticks, or any extra keys.\n- keep must be exactly \"yes\" or \"no\" (lowercase).\n- category must be exactly one of the allowed enum values.\n- confidence must be exactly \"high\", \"medium\", or \"low\".\n- Always copy ticker and url from the input (do not invent them).\n- reason must be a short sentence based only on the title/snippet.\n-Some output paramters need to be picked from the input that is provided\n-If there is any information of output missing, mark it as unknown, istead og throwing error, depending on the attribute type"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1888,
+        0
+      ],
+      "id": "044b1fdc-ed4c-4e9c-9bc2-475ee17349e8",
+      "name": "News_Filter"
+    },
+    {
+      "parameters": {
+        "content": "## Keyword generator\n\n",
+        "height": 592,
+        "width": 1136,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -352,
+        -64
+      ],
+      "typeVersion": 1,
+      "id": "3060ae1f-74b2-431d-85cc-41a374cc802b",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5.2",
+          "mode": "list",
+          "cachedResultName": "gpt-5.2"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -32,
+        192
+      ],
+      "id": "6825dff3-1700-46f0-ad79-294e32c7c317",
+      "name": "Query word generator",
+      "credentials": {
+        "openAiApi": {
+          "id": "mv23uUgyOKV8Bceq",
+          "name": "Open AI cred AgentOps"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -560,
+        -16
+      ],
+      "id": "298670de-f372-485e-af15-63604290d12b",
+      "name": "Loop Over Stocks"
+    },
+    {
+      "parameters": {
+        "content": "## Fetch News Articles\n",
+        "height": 592,
+        "width": 816,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        848,
+        -64
+      ],
+      "typeVersion": 1,
+      "id": "832121a1-50e7-4611-a4f7-4b96bf35a783",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "## Filter news articles\n",
+        "height": 592,
+        "width": 880,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1760,
+        -80
+      ],
+      "typeVersion": 1,
+      "id": "ce09ea5f-1aa5-4769-9867-af866cb30d86",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json);\n\n// 1) Flatten the parser wrapper -> decision object\n// decision is usually at json.response.output (based on your earlier output)\nconst flattened = items.map(j => {\n  const decision = j?.response?.output ?? j?.output ?? j;\n\n  return {\n    // keep original fields too IF they still exist on this item\n    // (title/contentSnippet/link/isoDate might or might not still be present)\n    title: j.title,\n    contentSnippet: j.contentSnippet,\n    link: j.link,\n    isoDate: j.isoDate,\n\n    // gatekeeper decision fields\n    ...decision\n  };\n});\n\n// 2) Filter keep=yes\nconst kept = flattened.filter(x => x.keep === \"yes\");\n\n// 3) Aggregate into ONE item for the Analyzer\nconst ticker = $input.first().json.output.ticker;\nconst name = $input.first().json.output.name\nconst list_type = $input.first().json.output.list_type\nconst active = $input.first().json.output.active\n\nreturn [{\n  json: {\n    ticker,\n    name, \n    list_type,\n    active,\n    kept_count: kept.length,\n    kept_items: kept\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2304,
+        0
+      ],
+      "id": "ff29db4a-b5c9-47d3-9318-43ba39291522",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9312fcff-5281-4d90-938c-10170f2b2677",
+              "name": "tickers",
+              "value": "={{ $json.tickers }}",
+              "type": "string"
+            },
+            {
+              "id": "69a0cb9c-f645-4a5d-84a6-6df571b89b32",
+              "name": "name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "9a4e615b-bf68-46de-85af-afe7488f4906",
+              "name": "list_type",
+              "value": "={{ $json.list_type }}",
+              "type": "string"
+            },
+            {
+              "id": "560b96c4-a9c9-4e05-a8ba-9eef27a8c5a4",
+              "name": "active",
+              "value": "={{ $json.active }}",
+              "type": "string"
+            },
+            {
+              "id": "98df6057-ce05-4c28-af67-3a2e5c3911c3",
+              "name": "keywords_cached",
+              "value": "={{ $json.keywords_cached }}",
+              "type": "string"
+            },
+            {
+              "id": "8a0f548d-b850-4f89-9d71-06321722f0b7",
+              "name": "keywords_last_updated",
+              "value": "={{ $json.keywords_last_updated }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -288,
+        0
+      ],
+      "id": "573db74b-20b6-48bd-9f64-088044a482ce",
+      "name": "Ticker Object"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "591b86ca-cca5-445f-a46d-8956fec9b59b",
+              "leftValue": "={{!$json.keywords_last_updated || $json.keywords_last_updated === \"\" ||(Date.now() - new Date($json.keywords_last_updated).getTime()) > 7*24*60*60*1000\n}}",
+              "rightValue": "=true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -272,
+        272
+      ],
+      "id": "a980428b-0809-4ffe-a17c-2829615afd00",
+      "name": "Are keyword present"
+    },
+    {
+      "parameters": {
+        "content": "## News Analyser\n",
+        "height": 592,
+        "width": 640,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2656,
+        -80
+      ],
+      "typeVersion": 1,
+      "id": "a10cb027-ac18-4e79-9bd0-a3c7f5c518a3",
+      "name": "Sticky Note7"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Create Execution Id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Portfolio": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Stocks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Key word generator": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "News_feel_Url_Builder": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "News_Ordering",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "News Analyser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "News_Ordering": {
+      "main": [
+        [
+          {
+            "node": "News_Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "News Analyser",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "News Analyser": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append or update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Stocks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser1": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Key word generator",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Execution Id": {
+      "main": [
+        [
+          {
+            "node": "Portfolio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append or update row in sheet1": {
+      "main": [
+        [
+          {
+            "node": "News_feel_Url_Builder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "News_Filter",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser2": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "News_Filter",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "News_Filter": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query word generator": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Key word generator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Stocks": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Ticker Object",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "News Analyser",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ticker Object": {
+      "main": [
+        [
+          {
+            "node": "Are keyword present",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Are keyword present": {
+      "main": [
+        [
+          {
+            "node": "Key word generator",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "News_feel_Url_Builder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "19e492a2-dfda-40c3-a364-544d88bd2b39",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "dc2f41b0f3697394e32470f5727b760961a15df0a6ed2f8c99e372996569754a"
+  },
+  "id": "MhevvdY8MUj47iOftWYDM",
+  "tags": []
+}
